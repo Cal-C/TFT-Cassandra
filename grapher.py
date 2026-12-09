@@ -91,7 +91,7 @@ def make_graphs():
     layout = column(*plots)
 
     # Output to a single HTML file
-    output_file_path = os.path.abspath("Output/combined_plots.html")
+    output_file_path = os.path.abspath("Orb.html")
     output_file(output_file_path)
     save(layout)
 

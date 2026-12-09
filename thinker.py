@@ -1,6 +1,59 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from grabber import RANKED_QUEUE
+
+
+def recent_ranked(matches, days=14):
+    ranked = [m for m in matches.values() if m['queue_id'] == RANKED_QUEUE]
+    if not ranked:
+        raise SystemExit('No ranked matches to analyze.')
+    current_set = max(m['tft_set_number'] for m in ranked)
+    # shortcut: Riot sends no usable patch number ("?.?.?.?"), so a date window stands in for it.
+    cutoff = max(m['game_datetime'] for m in ranked) - days * 86400_000
+    return [m for m in ranked if m['tft_set_number'] == current_set and m['game_datetime'] >= cutoff]
+
+
+def similarity(a, b):
+    return len(a & b) / len(a | b)
+
+
+def find_comps(matches, threshold=0.45, limit=12, min_share=0.02):
+    """Group late-game boards (level 8+) that share units. Returns (comps, boards considered)."""
+    boards = [({u['character_id'] for u in p['units']}, p) for m in recent_ranked(matches)
+              for p in m['participants'] if p['level'] >= 8 and p['units']]
+    total, comps = len(boards), []
+    while boards and len(comps) < limit:
+        # shortcut: only ~300 evenly spaced boards are tried as the centre, to stay fast on big pulls.
+        candidates = boards[::max(1, len(boards) // 300)]
+        centre = max(candidates, key=lambda c: sum(similarity(c[0], b[0]) >= threshold for b in boards))[0]
+        group = [b for b in boards if similarity(centre, b[0]) >= threshold]
+        if len(group) < max(2, min_share * total):
+            break
+        boards = [b for b in boards if similarity(centre, b[0]) < threshold]
+        comps.append(describe(group))
+    return sorted(comps, key=lambda c: c['average']), total
+
+
+def describe(group):
+    n = len(group)
+    seen = Counter(unit for units, _ in group for unit in units)
+    holders, held = Counter(), defaultdict(Counter)
+    for _, p in group:
+        carrying = set()
+        for u in p['units']:
+            if len(u['itemNames']) >= 2:
+                carrying.add(u['character_id'])
+                held[u['character_id']].update(u['itemNames'])
+        holders.update(carrying)
+    return {
+        'boards': n,
+        'average': sum(p['placement'] for _, p in group) / n,
+        'top4': sum(p['placement'] <= 4 for _, p in group) / n,
+        'wins': sum(p['placement'] == 1 for _, p in group) / n,
+        'core': [u for u, c in seen.most_common() if c / n >= 0.7],
+        'flex': [(u, c / n) for u, c in seen.most_common() if 0.25 <= c / n < 0.7],
+        'carries': [(u, [i for i, _ in held[u].most_common(3)]) for u, _ in holders.most_common(3)],
+    }
 
 
 def analyze_matches(matches, days=14):
@@ -9,13 +62,7 @@ def analyze_matches(matches, days=14):
     Returns (match_count, stats). Every leaf of stats is (average placement, boards):
     stats['units'|'items'|'traits'][id], stats['stars'][unit][star level], stats['builds'][unit][item].
     """
-    ranked = [m for m in matches.values() if m['queue_id'] == RANKED_QUEUE]
-    if not ranked:
-        raise SystemExit('No ranked matches to analyze.')
-    current_set = max(m['tft_set_number'] for m in ranked)
-    # shortcut: Riot sends no usable patch number ("?.?.?.?"), so a date window stands in for it.
-    cutoff = max(m['game_datetime'] for m in ranked) - days * 86400_000
-    ranked = [m for m in ranked if m['tft_set_number'] == current_set and m['game_datetime'] >= cutoff]
+    ranked = recent_ranked(matches, days)
 
     def tally():
         return defaultdict(lambda: [0, 0])

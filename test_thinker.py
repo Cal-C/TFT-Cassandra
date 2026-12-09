@@ -1,4 +1,8 @@
-from thinker import analyze_matches
+import os
+import tempfile
+
+from grabber import load_matches, open_db, save_match
+from thinker import analyze_matches, find_comps
 
 unit = {'character_id': 'A', 'itemNames': ['X', 'X'], 'tier': 1}
 traits = [{'name': 'on', 'tier_current': 1}, {'name': 'off', 'tier_current': 0}]
@@ -13,4 +17,24 @@ count, stats = analyze_matches({
 assert count == 1
 assert stats == {'units': {'A': (2, 1)}, 'items': {'X': (2, 1)}, 'traits': {'on': (2, 1)},
                  'stars': {'A': {2: (2, 1)}}, 'builds': {'A': {'X': (2, 1)}}}
+
+def board(units, placement):
+    return {'placement': placement, 'level': 8, 'traits': [],
+            'units': [{'character_id': u, 'itemNames': [], 'tier': 1} for u in units]}
+
+
+lobby = {**game, 'participants': [board('ABCD', 1), board('ABCE', 3), board('WXYZ', 8), board('WXYZ', 6)]}
+comps, total = find_comps({'a': lobby})
+assert total == 4 and [c['average'] for c in comps] == [2, 7]
+assert sorted(comps[0]['core']) == ['A', 'B', 'C'] and sorted(u for u, _ in comps[0]['flex']) == ['D', 'E']
+
+with tempfile.TemporaryDirectory() as folder:
+    path = os.path.join(folder, 't.db')
+    db = open_db(path)
+    save_match(db, 'a', game)
+    save_match(db, 'a', game)  # duplicates are ignored
+    save_match(db, 'stale', {**game, 'game_datetime': 0})
+    db.commit()
+    db.close()
+    assert load_matches(path=path) == {'a': game}
 print('ok')

@@ -1,18 +1,66 @@
 import os
 import webbrowser
+from html import escape
 
 import requests
+from bokeh.core.properties import value as font_value
 from bokeh.document import Document
 from bokeh.events import DocumentReady
 from bokeh.io import output_file, save
 from bokeh.layouts import column, row
-from bokeh.models import (CheckboxButtonGroup, ColumnDataSource, CustomJS, FactorRange,
+from bokeh.models import (CheckboxButtonGroup, ColumnDataSource, CustomJS, Div, FactorRange,
                           HoverTool, Range1d, Select, Span, Spinner, TabPanel, Tabs)
 from bokeh.plotting import figure
 
 DDRAGON = 'https://ddragon.leagueoflegends.com'
 MIN_GAMES = 20
 KINDS = {'units': 'champion', 'items': 'item', 'traits': 'trait'}
+# Bauhaus: primary colours, black rules, hard shadows.
+INK, CREAM, PAPER, BLUE, RED, YELLOW = '#151515', '#f3eee2', '#fffdf7', '#1f4fa3', '#d6331f', '#f2b705'
+FONT = "Futura, 'Century Gothic', 'Trebuchet MS', sans-serif"
+# Bokeh isolates each widget, so each gets its own stylesheet.
+TABS_CSS = f"""
+:host {{ background: {CREAM}; font-family: {FONT}; }}
+.bk-header {{ border-bottom: 4px solid {INK} !important; }}
+.bk-tab {{ text-transform: uppercase; letter-spacing: 1px; font-weight: bold; padding: 8px 18px; }}
+.bk-tab.bk-active {{ background: {INK} !important; color: {CREAM} !important; }}
+"""
+CONTROL_CSS = f"""
+:host {{ font-family: {FONT}; font-weight: bold; }}
+.bk-input {{ background: {PAPER}; border: 2px solid {INK}; border-radius: 0; font-family: {FONT}; }}
+.bk-btn {{ background: {PAPER}; border: 2px solid {INK} !important; border-radius: 0 !important; font-family: {FONT}; }}
+.bk-btn.bk-active {{ background: {YELLOW} !important; box-shadow: none; }}
+"""
+HEADING_CSS = f"""
+:host {{ width: calc(100% - 10px) !important; }}
+:host > div, .bk-clearfix {{ width: 100%; }}
+h2 {{ margin: 0; padding: 8px 0; border-bottom: 6px solid {INK}; font-family: {FONT};
+     text-transform: uppercase; letter-spacing: 1px; }}
+"""
+# The comps page lives inside one Div.
+COMPS_CSS = """
+:host { width: calc(100% - 10px) !important; }  /* 10px is Bokeh's margin */
+:host > div, .bk-clearfix { width: 100%; }
+.comps { font-family: Futura, 'Century Gothic', 'Trebuchet MS', sans-serif; color: #151515;
+         background: #f3eee2; padding: 16px; box-sizing: border-box; }
+.comps > h2 { border-bottom: 6px solid #151515; padding-bottom: 8px; }
+h2, h3, h4 { margin: 0; text-transform: uppercase; letter-spacing: 1px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 760px), 1fr)); gap: 18px; align-items: start; padding-right: 6px; }
+article { background: #fffdf7; border: 3px solid #151515; box-shadow: 6px 6px 0 #151515; padding: 12px;
+          display: flex; flex-direction: column; gap: 10px; }
+article header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+.pair { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.pair .box { flex-basis: 0; }  /* flex-grow is set to the unit count */
+.box { border: 2px solid #151515; border-top-width: 10px; padding: 8px; }
+.box.blue { background: #dce6f7; border-top-color: #1f4fa3; }
+.box.yellow { background: #fcefc2; border-top-color: #f2b705; }
+.box.red { background: #f8ddd8; border-top-color: #d6331f; }
+.row { display: flex; flex-wrap: wrap; gap: 6px 4px; margin-top: 6px; }
+.unit { width: 68px; text-align: center; font-size: 11px; }
+.unit img { border: 2px solid #151515; }
+.holder { display: flex; align-items: center; gap: 4px; margin-right: 28px; }
+.holder b { margin-right: 4px; }
+"""
 
 
 def group_of(kind, item_id):
@@ -53,28 +101,31 @@ def make_tab(kind, rows, dragon):
         if name in data['name']:
             name = f"{name} {item_id}"
         for key, value in zip(data, (name, info['icon'], avg, games, group,
-                                     f'{avg:.2f}  ({games})', '#2a78d6' if avg < 4.5 else '#eb6834', 0.6)):
+                                     f'{avg:.2f}  ({games})', BLUE if avg < 4.5 else RED, 0.6)):
             data[key].append(value)
 
     groups = sorted(set(data['group']))
     source = ColumnDataSource(data)
-    p = figure(y_range=FactorRange(), x_range=Range1d(0.3, 8), width=900, toolbar_location=None,
+    p = figure(y_range=FactorRange(), x_range=Range1d(0.3, 8), sizing_mode='stretch_width', toolbar_location=None,
                tools='', x_axis_location='above', x_axis_label='Average placement (shorter is better)')
-    p.hbar(y='name', left=1, right='avg', height=0.7, color='color', source=source)
+    p.hbar(y='name', left=1, right='avg', height=0.7, fill_color='color', line_color=INK, line_width=2,
+           source=source)
     if kind == 'traits':  # their icons are white on transparent
         p.scatter(x='icon_x', y='name', marker='square', size=24, color='#333333', source=source)
     p.image_url(url='icon', x='icon_x', y='name', w=22, h=22, w_units='screen', h_units='screen',
                 anchor='center', source=source)
     p.text(x='avg', y='name', text='label', x_offset=5, text_baseline='middle', text_font_size='11px',
-           source=source)
+           text_font=font_value(FONT), source=source)
     p.add_layout(Span(location=4.5, dimension='height', line_dash='dashed', line_color='gray'))
     p.xaxis.ticker = list(range(1, 9))
     p.ygrid.grid_line_color = None
+    paint(p)
     p.add_tools(HoverTool(tooltips=[('Name', '@name'), ('Average placement', '@avg{0.00}'),
                                     ('Boards', '@games')]))
 
-    min_games = Spinner(title='Minimum boards', low=1, step=5, value=MIN_GAMES, width=120)
-    buttons = CheckboxButtonGroup(labels=groups, active=list(range(len(groups))))
+    min_games = Spinner(title='Minimum boards', low=1, step=5, value=MIN_GAMES, width=120,
+                        stylesheets=[CONTROL_CSS])
+    buttons = CheckboxButtonGroup(labels=groups, active=list(range(len(groups))), stylesheets=[CONTROL_CSS])
     update = CustomJS(args=dict(full=dict(data), source=source, p=p, spin=min_games, buttons=buttons), code="""
         const on = new Set(buttons.active.map(i => buttons.labels[i]))
         const keep = full.games.map((g, i) => i).filter(i => full.games[i] >= spin.value && on.has(full.group[i]))
@@ -93,21 +144,35 @@ def make_tab(kind, rows, dragon):
     p.y_range.factors = source.data['name']
     p.height = 80 + 28 * len(keep)
 
-    return TabPanel(title=kind.title(), child=column(row(min_games, buttons), p))
+    return TabPanel(title=kind.title(), child=column(heading(kind.title()), row(min_games, buttons), p, sizing_mode='stretch_width'))
+
+
+def heading(title):
+    return Div(text=f'<h2>{title}</h2>', sizing_mode='stretch_width', stylesheets=[HEADING_CSS])
+
+
+def paint(p):
+    p.background_fill_color, p.border_fill_color = PAPER, CREAM
+    p.outline_line_color, p.outline_line_width = INK, 3
+    p.axis.axis_line_color = p.axis.major_tick_line_color = INK
+    p.axis.major_label_text_font = p.axis.axis_label_text_font = FONT
+    p.title.text_font = FONT
 
 
 def bar_figure(source, reference):
-    p = figure(y_range=FactorRange(), x_range=Range1d(0.3, 8), width=900, toolbar_location=None,
+    p = figure(y_range=FactorRange(), x_range=Range1d(0.3, 8), sizing_mode='stretch_width', toolbar_location=None,
                tools='', x_axis_location='above')
-    p.hbar(y='name', left=1, right='avg', height=0.7, color='color', source=source)
+    p.hbar(y='name', left=1, right='avg', height=0.7, fill_color='color', line_color=INK, line_width=2,
+           source=source)
     p.image_url(url='icon', x=0.6, y='name', w=22, h=22, w_units='screen', h_units='screen',
                 anchor='center', source=source)
     p.text(x='avg', y='name', text='label', x_offset=5, text_baseline='middle', text_font_size='11px',
-           source=source)
+           text_font=font_value(FONT), source=source)
     line = Span(location=reference, dimension='height', line_dash='dashed', line_color='gray')
     p.add_layout(line)
     p.xaxis.ticker = list(range(1, 9))
     p.ygrid.grid_line_color = None
+    paint(p)
     return p, line
 
 
@@ -117,7 +182,7 @@ def unit_view(stats, dragon):
         # entries: (name, icon, average, boards), already ordered bottom to top
         return {'name': [e[0] for e in entries], 'icon': [e[1] for e in entries],
                 'avg': [e[2] for e in entries], 'label': [f'{e[2]:.2f}  ({e[3]})' for e in entries],
-                'color': ['#2a78d6' if e[2] < reference else '#eb6834' for e in entries]}
+                'color': [BLUE if e[2] < reference else RED for e in entries]}
 
     units = {}
     for unit, (average, boards) in stats['units'].items():
@@ -139,8 +204,8 @@ def unit_view(stats, dragon):
     names = [u['name'] for u in units.values()]
     options = sorted(((i, u['name'] if names.count(u['name']) == 1 else f"{u['name']} ({i})")
                       for i, u in units.items()), key=lambda o: o[1])
-    select = Select(title='Unit', options=options, value=options[0][0], width=250)
-    min_boards = Spinner(title='Minimum boards per item', low=1, step=5, value=10, width=160)
+    select = Select(title='Unit', options=options, value=options[0][0], width=250, stylesheets=[CONTROL_CSS])
+    min_boards = Spinner(title='Minimum boards per item', low=1, step=5, value=10, width=160, stylesheets=[CONTROL_CSS])
     star_source = ColumnDataSource(bars([], 0))
     item_source = ColumnDataSource(bars([], 0))
     star_plot, star_line = bar_figure(star_source, 4.5)
@@ -171,14 +236,53 @@ def unit_view(stats, dragon):
         plot.title.text = 'Pick a unit'
     select.js_on_change('value', update)
     min_boards.js_on_change('value', update)
-    return TabPanel(title='Unit detail', child=column(row(select, min_boards), star_plot, item_plot)), update, select
+    return TabPanel(title='Unit detail', child=column(heading('Unit detail'), row(select, min_boards), star_plot, item_plot, sizing_mode='stretch_width')), update, select
 
 
-def make_graphs(match_count, stats, path='Orb.html', open_browser=True):
+def comps_tab(comps, total, dragon):
+    def icon(kind, item_id, size, caption=''):
+        info = dragon[kind].get(item_id, {'name': item_id, 'icon': ''})
+        name = escape(info['name'])
+        picture = f'<img src="{escape(info["icon"])}" alt="{name}" title="{name}" width="{size}" height="{size}">'
+        if not caption:
+            return picture
+        return f'<span class="unit">{picture}<br>{name}<br><b>{caption}</b></span>'
+
+    def name_of(unit):
+        return escape(dragon['units'].get(unit, {'name': unit})['name'])
+
+    def box(colour, title, content, units=1):
+        return (f'<section class="box {colour}" style="flex-grow:{max(units, 1)};min-width:{min(max(units, 2), 4) * 72 + 24}px">'
+                f'<h4>{title}</h4><div class="row">{content}</div></section>')
+
+    covered = sum(c['boards'] for c in comps)
+    cards = []
+    for c in comps:
+        title = ' + '.join(name_of(u) for u, _ in c['carries'][:2]) or 'No clear carry'
+        core = ''.join(icon('units', u, 52, '&nbsp;') for u in c['core'])
+        flex = ''.join(icon('units', u, 52, f'{share:.0%}') for u, share in c['flex'])
+        carries = ''.join(
+            f'<span class="holder">{icon("units", u, 40)}<b>{name_of(u)}</b>'
+            f'{"".join(icon("items", i, 30) for i in items)}</span>' for u, items in c['carries'])
+        cards.append(
+            f'<article><header><h3>{title}</h3><span>average <b>{c["average"]:.2f}</b></span>'
+            f'<span>top 4 <b>{c["top4"]:.0%}</b></span><span>wins <b>{c["wins"]:.0%}</b></span>'
+            f'<span>{c["boards"]} boards</span></header>'
+            f'<div class="pair">{box("blue", "Core", core, len(c["core"]))}{box("yellow", "Flex", flex, len(c["flex"]))}</div>'
+            f'{box("red", "Item holders", carries)}</article>')
+    note = (f'<p>Level 8+ boards only, so averages run better than 4.5. These groups cover '
+            f'{covered} of {total} such boards. Core: on 70% or more of a group. Flex: 25-70%.</p>')
+    page = (f'<style>{COMPS_CSS}</style><div class="comps"><h2>Comps</h2>{note}'
+            f'<div class="cards">{"".join(cards)}</div></div>')
+    return TabPanel(title='Comps', child=Div(text=page, sizing_mode='stretch_width'))
+
+
+def make_graphs(match_count, stats, comps, path='Orb.html', open_browser=True):
     dragon = load_dragon_data()
     output_file(path, title=f'TFT stats ({match_count} ranked matches)')
     detail, update, select = unit_view(stats, dragon)
-    page = Tabs(tabs=[make_tab(kind, stats[kind], dragon[kind]) for kind in KINDS] + [detail])
+    page = Tabs(tabs=[comps_tab(*comps, dragon)] + [make_tab(kind, stats[kind], dragon[kind]) for kind in KINDS] + [detail], sizing_mode='stretch_width',
+                stylesheets=[TABS_CSS])
     doc = Document()
     doc.add_root(page)
     # Fill the unit view on load, with the same code the dropdown uses.

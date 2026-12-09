@@ -61,6 +61,14 @@ article header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px
 .row { display: flex; flex-wrap: wrap; gap: 6px 4px; margin-top: 6px; }
 .unit { width: 68px; text-align: center; font-size: 11px; }
 .unit img { border: 2px solid #151515; }
+.synergies { display: flex; flex-wrap: wrap; gap: 6px; }
+.synergy { display: flex; align-items: center; gap: 6px; border: 2px solid #151515; padding-right: 8px; font-size: 12px; }
+.synergy img { padding: 3px; background: #333; }  /* the icons are white on transparent */
+.style1 img { background: #8c5a34; }
+.style2 img { background: #6f7f8c; }
+.style3 img { background: #a33d1f; }
+.style4 img { background: #b58900; }
+.style5 img, .style6 img { background: #6b3fa0; }
 .holder { display: flex; align-items: center; gap: 4px; margin-right: 28px; }
 .holder b { margin-right: 4px; }
 """
@@ -267,14 +275,19 @@ def comps_tab(comps, total, dragon):
         carries = ''.join(
             f'<span class="holder">{icon("units", u, 40)}<b>{name_of(u)}</b>'
             f'{"".join(icon("items", i, 30) for i in items)}</span>' for u, items in c['carries'])
+        synergies = ''.join(
+            f'<span class="synergy style{style}">{icon("traits", t, 22)}<b>{count}</b>'
+            f'{escape(dragon["traits"].get(t, {"name": t})["name"])}</span>' for t, count, style in c['synergies'])
         cards.append(
             f'<article><header><h3>{title}</h3><span>average <b>{c["average"]:.2f}</b></span>'
             f'<span>top 4 <b>{c["top4"]:.0%}</b></span><span>wins <b>{c["wins"]:.0%}</b></span>'
             f'<span>{c["boards"]} boards</span></header>'
+            f'<div class="synergies">{synergies}</div>'
             f'<div class="pair">{box("blue", "Core", core, len(c["core"]))}{box("yellow", "Flex", flex, len(c["flex"]))}</div>'
             f'{box("red", "Item holders", carries)}</article>')
     note = (f'<p>Level 8+ boards only, so averages run better than 4.5. These groups cover '
-            f'{covered} of {total} such boards. Core: on 70% or more of a group. Flex: 25-70%.</p>')
+            f'{covered} of {total} such boards. Core: on 70% or more of a group. Flex: 25-70%. '
+            f'Synergies: active on half the group or more, at the most common unit count.</p>')
     page = (f'<style>{COMPS_CSS}</style><div class="comps"><h2>Comps</h2>{note}'
             f'<div class="cards">{"".join(cards)}</div></div>')
     return TabPanel(title='Comps', child=Div(text=page, sizing_mode='stretch_width'))

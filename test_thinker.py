@@ -19,13 +19,16 @@ assert stats == {'units': {'A': (2, 1)}, 'items': {'X': (2, 1)}, 'traits': {'on'
                  'stars': {'A': {2: (2, 1)}}, 'builds': {'A': {'X': (2, 1)}}}
 
 def board(units, placement):
-    return {'placement': placement, 'level': 8, 'traits': [],
+    brawler = {'name': 'B', 'num_units': 2, 'style': 1, 'tier_current': 1, 'tier_total': 3}
+    unique = {**brawler, 'name': 'U', 'tier_total': 1}
+    return {'placement': placement, 'level': 8, 'traits': [brawler, unique],
             'units': [{'character_id': u, 'itemNames': [], 'tier': 1} for u in units]}
 
 
 lobby = {**game, 'participants': [board('ABCD', 1), board('ABCE', 3), board('WXYZ', 8), board('WXYZ', 6)]}
 comps, total = find_comps({'a': lobby})
 assert total == 4 and [c['average'] for c in comps] == [2, 7]
+assert comps[0]['synergies'] == [('B', 2, 1)]
 assert sorted(comps[0]['core']) == ['A', 'B', 'C'] and sorted(u for u, _ in comps[0]['flex']) == ['D', 'E']
 
 with tempfile.TemporaryDirectory() as folder:

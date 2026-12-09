@@ -38,6 +38,14 @@ def describe(group):
     n = len(group)
     seen = Counter(unit for units, _ in group for unit in units)
     holders, held = Counter(), defaultdict(Counter)
+    levels = defaultdict(Counter)
+    for _, p in group:
+        for t in p['traits']:
+            # One-tier traits belong to a single unit, so they have no level to show.
+            if t['tier_current'] > 0 and t['tier_total'] > 1:
+                levels[t['name']][t['num_units'], t['style']] += 1
+    # Traits active on at least half the group, each at its most common unit count.
+    synergies = [(name, *c.most_common(1)[0][0]) for name, c in levels.items() if sum(c.values()) / n >= 0.5]
     for _, p in group:
         carrying = set()
         for u in p['units']:
@@ -47,6 +55,7 @@ def describe(group):
         holders.update(carrying)
     return {
         'boards': n,
+        'synergies': sorted(synergies, key=lambda s: (-s[2], -s[1], s[0])),
         'average': sum(p['placement'] for _, p in group) / n,
         'top4': sum(p['placement'] <= 4 for _, p in group) / n,
         'wins': sum(p['placement'] == 1 for _, p in group) / n,

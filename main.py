@@ -1,4 +1,5 @@
 import argparse
+from datetime import date
 
 from grabber import fetch_matches, load_matches
 from grapher import make_graphs
@@ -12,4 +13,5 @@ args = parser.parse_args()
 if not args.no_fetch:
     fetch_matches(args.matches)
 matches = load_matches()
-make_graphs(*analyze_matches(matches), find_comps(matches))
+newest = date.fromtimestamp(max(m['game_datetime'] for m in matches.values()) / 1000)
+make_graphs(*analyze_matches(matches), find_comps(matches), newest)

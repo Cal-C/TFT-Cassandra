@@ -13,6 +13,7 @@ from bokeh.models import (CheckboxButtonGroup, ColumnDataSource, CustomJS, Div, 
 from bokeh.plotting import figure
 
 DDRAGON = 'https://ddragon.leagueoflegends.com'
+REPO_URL = 'https://github.com/Cal-C/TFT-Cassandra'
 MIN_GAMES = 20
 KINDS = {'units': 'champion', 'items': 'item', 'traits': 'trait'}
 # Bauhaus: primary colours, black rules, hard shadows.
@@ -24,9 +25,11 @@ TABS_CSS = f"""
 .bk-header {{ border-bottom: 4px solid {INK} !important; }}
 .bk-tab {{ text-transform: uppercase; letter-spacing: 1px; font-weight: bold; padding: 8px 18px; }}
 .bk-tab.bk-active {{ background: {INK} !important; color: {CREAM} !important; }}
+@media (max-width: 600px) {{ .bk-tab {{ padding: 8px 5px; font-size: 11px; letter-spacing: 0; }} }}
 """
 CONTROL_CSS = f"""
-:host {{ font-family: {FONT}; font-weight: bold; }}
+:host {{ font-family: {FONT}; font-weight: bold; max-width: 100%; }}
+.bk-btn-group {{ flex-wrap: wrap; }}
 .bk-input {{ background: {PAPER}; border: 2px solid {INK}; border-radius: 0; font-family: {FONT}; }}
 .bk-btn {{ background: {PAPER}; border: 2px solid {INK} !important; border-radius: 0 !important; font-family: {FONT}; }}
 .bk-btn.bk-active {{ background: {YELLOW} !important; box-shadow: none; }}
@@ -51,7 +54,7 @@ article { background: #fffdf7; border: 3px solid #151515; box-shadow: 6px 6px 0 
 article header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
 .pair { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
 .pair .box { flex-basis: 0; }  /* flex-grow is set to the unit count */
-.box { border: 2px solid #151515; border-top-width: 10px; padding: 8px; }
+.box { box-sizing: border-box; border: 2px solid #151515; border-top-width: 10px; padding: 8px; }
 .box.blue { background: #dce6f7; border-top-color: #1f4fa3; }
 .box.yellow { background: #fcefc2; border-top-color: #f2b705; }
 .box.red { background: #f8ddd8; border-top-color: #d6331f; }
@@ -144,7 +147,7 @@ def make_tab(kind, rows, dragon):
     p.y_range.factors = source.data['name']
     p.height = 80 + 28 * len(keep)
 
-    return TabPanel(title=kind.title(), child=column(heading(kind.title()), row(min_games, buttons), p, sizing_mode='stretch_width'))
+    return TabPanel(title=kind.title(), child=column(heading(kind.title()), row(min_games, buttons, styles={'flex-wrap': 'wrap'}, sizing_mode='stretch_width'), p, sizing_mode='stretch_width'))
 
 
 def heading(title):
@@ -236,7 +239,7 @@ def unit_view(stats, dragon):
         plot.title.text = 'Pick a unit'
     select.js_on_change('value', update)
     min_boards.js_on_change('value', update)
-    return TabPanel(title='Unit detail', child=column(heading('Unit detail'), row(select, min_boards), star_plot, item_plot, sizing_mode='stretch_width')), update, select
+    return TabPanel(title='Unit detail', child=column(heading('Unit detail'), row(select, min_boards, styles={'flex-wrap': 'wrap'}, sizing_mode='stretch_width'), star_plot, item_plot, sizing_mode='stretch_width')), update, select
 
 
 def comps_tab(comps, total, dragon):
@@ -252,7 +255,7 @@ def comps_tab(comps, total, dragon):
         return escape(dragon['units'].get(unit, {'name': unit})['name'])
 
     def box(colour, title, content, units=1):
-        return (f'<section class="box {colour}" style="flex-grow:{max(units, 1)};min-width:{min(max(units, 2), 4) * 72 + 24}px">'
+        return (f'<section class="box {colour}" style="flex-grow:{max(units, 1)};min-width:min(100%, {min(max(units, 2), 4) * 72 + 24}px)">'
                 f'<h4>{title}</h4><div class="row">{content}</div></section>')
 
     covered = sum(c['boards'] for c in comps)
@@ -277,9 +280,33 @@ def comps_tab(comps, total, dragon):
     return TabPanel(title='Comps', child=Div(text=page, sizing_mode='stretch_width'))
 
 
-def make_graphs(match_count, stats, comps, path='Orb.html', open_browser=True):
+def add_page_chrome(path, match_count, as_of):
+    """Things Bokeh's template lacks: a phone viewport, the code link and the footer."""
+    top = (f'<meta name="viewport" content="width=device-width, initial-scale=1">'
+           f'<style>body {{ background: {CREAM}; font-family: {FONT}; color: {INK}; }}'
+           f'.code-link {{ position: absolute; top: 14px; right: 18px; z-index: 10; color: {INK}; font-weight: bold;'
+           f' text-transform: uppercase; letter-spacing: 1px; font-size: 13px; }}'
+           f'@media (max-width: 600px) {{ .code-link {{ top: 52px; right: 20px; }} }}'
+           f'footer {{ margin: 24px 16px; padding-top: 12px; border-top: 4px solid {INK}; font-size: 12px; }}</style>')
+    footer = (f'<footer><p>{match_count} ranked NA matches, newest from {as_of:%B %d, %Y}.</p>'
+              '<p>TFT-Cassandra isn&#39;t endorsed by Riot Games and doesn&#39;t reflect the views or opinions of '
+              'Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, '
+              'and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>'
+              '<p><a href="https://calcrompton.com">calcrompton.com</a></p></footer>')
+    link = f'<a class="code-link" href="{REPO_URL}">Code</a>'
+    with open(path, encoding='utf-8') as f:
+        page = f.read()
+    page = page.replace('</head>', top + '</head>', 1)
+    page = page.replace('<body>', '<body>' + link, 1)
+    # The last </body> is the real one: Bokeh's embedded data comes before it.
+    page = (footer + '</body>').join(page.rsplit('</body>', 1))
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(page)
+
+
+def make_graphs(match_count, stats, comps, as_of, path='Orb.html', open_browser=True):
     dragon = load_dragon_data()
-    output_file(path, title=f'TFT stats ({match_count} ranked matches)')
+    output_file(path, title='TFT comps and stats')
     detail, update, select = unit_view(stats, dragon)
     page = Tabs(tabs=[comps_tab(*comps, dragon)] + [make_tab(kind, stats[kind], dragon[kind]) for kind in KINDS] + [detail], sizing_mode='stretch_width',
                 stylesheets=[TABS_CSS])
@@ -288,6 +315,7 @@ def make_graphs(match_count, stats, comps, path='Orb.html', open_browser=True):
     # Fill the unit view on load, with the same code the dropdown uses.
     doc.js_on_event(DocumentReady, update)
     save(doc)
+    add_page_chrome(path, match_count, as_of)
     print(f'{match_count} matches charted in {path}')
     if open_browser:
         webbrowser.open(os.path.abspath(path))

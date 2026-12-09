@@ -1,3 +1,6 @@
-To run this project get an API key from https://developer.riotgames.com/ and put it in a file called `APIkey.txt` in the root of the project.
+Average placement of TFT units, items and traits from recent ranked games (NA).
 
-Make a list of users you want to get data from in a file called usernames.csv in the root of the project. The file should be in the format `username,region, ` where region is the region the user is in. The region should be the same as the region in the API key. Maybe making lists should be automated in the future.
+1. `pip install -r requirements.txt`
+2. Put a key from https://developer.riotgames.com/ in `APIkey.txt` (development keys expire daily).
+3. List starting players in `usernames.csv` as `name, tag` under a header line. Their opponents are collected too.
+4. `python main.py` (`--matches 1000` for more data, `--no-fetch` to redraw). Opens `Orb.html`.
